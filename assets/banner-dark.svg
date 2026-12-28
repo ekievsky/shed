@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 180" width="720" height="180" role="img" aria-label="shed — macOS Disk Audit CLI">
+  <title>shed — macOS Disk Audit CLI</title>
+  <g fill="none" stroke-linecap="round">
+    <!-- Subtle inner storage ring -->
+    <circle cx="155" cy="90" r="30" stroke="#30363D" stroke-width="4" />
+    <!-- Subtle core ring -->
+    <circle cx="155" cy="90" r="11" fill="#5EA8FF" fill-opacity="0.22" stroke="#5EA8FF" stroke-width="2.5" />
+
+    <!-- Tier 3 arc (blue, bottom-right to bottom-left) -->
+    <path d="M 206.5 97.2 A 52 52 0 0 1 107.9 112.0" stroke="#5EA8FF" stroke-width="14" />
+
+    <!-- Tier 2 arc (amber, left to top) -->
+    <path d="M 103.4 96.3 A 52 52 0 0 1 147.8 38.5" stroke="#FBBF24" stroke-width="14" />
+
+    <!-- Tier 1 arc (green, detached/shedding outward top-right) -->
+    <path d="M 171.2 31.5 A 52 52 0 0 1 215.2 74.0" stroke="#4ADE80" stroke-width="14" />
+
+    <!-- Minimal outward shed spark/dots -->
+    <circle cx="216" cy="31" r="4" fill="#4ADE80" fill-opacity="0.85" />
+    <circle cx="229" cy="43" r="2.6" fill="#4ADE80" fill-opacity="0.5" />
+  </g>
+
+  <!-- Wordmark -->
+  <text x="268" y="101" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="80" font-weight="800" letter-spacing="-2.5" fill="#F0F6FC">shed</text>
+  <text x="272" y="131" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" letter-spacing="4.8" fill="#8B949E">MACOS DISK AUDIT CLI</text>
+</svg>

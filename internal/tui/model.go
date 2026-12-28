@@ -603,12 +603,7 @@ func (m Model) View() string {
 	}
 }
 
-func (m Model) viewPicker() string {
-	var b strings.Builder
-	b.WriteString(titleStyle.Render("shed"))
-	b.WriteString(mutedStyle.Render(" — macOS Disk Audit"))
-	b.WriteString("\n\n")
-
+func (m Model) renderPrivacyBox() string {
 	privacy := strings.Join([]string{
 		safeStyle.Render("PRIVACY & SAFETY"),
 		"",
@@ -617,7 +612,15 @@ func (m Model) viewPicker() string {
 		"• Only a compact summary of directory sizes/paths is passed to your selected agent CLI (claude, codex, or agy) under your own account.",
 		"• Nothing is ever deleted automatically — you review and confirm every action.",
 	}, "\n")
-	b.WriteString(privacyBoxStyle.Width(min(m.width-4, 88)).Render(privacy))
+	return privacyBoxStyle.Width(min(m.width-4, 88)).Render(privacy)
+}
+
+func (m Model) viewPicker() string {
+	var b strings.Builder
+	b.WriteString(titleStyle.Render("shed"))
+	b.WriteString(mutedStyle.Render(" — macOS Disk Audit"))
+	b.WriteString("\n\n")
+	b.WriteString(m.renderPrivacyBox())
 	b.WriteString("\n\nSelect your AI agent for read-only verification (saved to ~/.config/shed/config.json):\n\n")
 	for i, a := range m.opts.Agents {
 		prefix := "  "
@@ -649,10 +652,14 @@ func (m Model) viewScanning() string {
 	elapsed := time.Since(m.startedAt).Round(time.Second)
 	var b strings.Builder
 	b.WriteString(titleStyle.Render("shed"))
-	b.WriteString(mutedStyle.Render(fmt.Sprintf(" · agent: %s\n\n", m.opts.Config.Agent)))
-	b.WriteString(fmt.Sprintf("%s %s\n", m.spinner.View(), m.stageText))
-	b.WriteString(mutedStyle.Render(fmt.Sprintf("\nElapsed: %s · 100%% local · zero telemetry · processed only by your selected agent CLI · strictly read-only.\n", elapsed)))
-	b.WriteString("\n" + footerStyle.Render("q quit"))
+	b.WriteString(mutedStyle.Render(fmt.Sprintf(" · agent: %s", m.opts.Config.Agent)))
+	b.WriteString("\n\n")
+	b.WriteString(fmt.Sprintf("%s %s\n\n", m.spinner.View(), m.stageText))
+	b.WriteString(mutedStyle.Render(fmt.Sprintf("Elapsed: %s · strictly read-only", elapsed)))
+	b.WriteString("\n\n")
+	b.WriteString(m.renderPrivacyBox())
+	b.WriteString("\n\n")
+	b.WriteString(footerStyle.Render("q quit"))
 	return b.String()
 }
 
@@ -741,14 +748,14 @@ func (m Model) viewReport() string {
 		b.WriteByte('\n')
 	}
 	if len(m.rows) == 0 {
-		b.WriteString(mutedStyle.Render("No reclaimable items found.\n"))
+		b.WriteString(mutedStyle.Render("No reclaimable items found.") + "\n")
 	}
 
 	// Detail box for highlighted item
 	var detail strings.Builder
 	if it := m.currentItem(); it != nil {
 		detail.WriteString(lipgloss.NewStyle().Bold(true).Render(it.Title))
-		detail.WriteString(mutedStyle.Render("  (" + FormatBytes(it.SizeBytes) + ")\n"))
+		detail.WriteString(mutedStyle.Render("  ("+FormatBytes(it.SizeBytes)+")") + "\n")
 		if it.Path != "" {
 			detail.WriteString("Path:   " + truncate(it.Path, w-14) + "\n")
 		}
@@ -790,7 +797,7 @@ func (m Model) viewConfirm() string {
 		inner.WriteString(mutedStyle.Render("  "+truncate(safety.DisplayCommand(m.opts.HomeDir, it.Action), 72)) + "\n")
 	}
 	if len(items) > limit {
-		inner.WriteString(mutedStyle.Render(fmt.Sprintf("…and %d more item(s)\n", len(items)-limit)))
+		inner.WriteString(mutedStyle.Render(fmt.Sprintf("…and %d more item(s)", len(items)-limit)) + "\n")
 	}
 	inner.WriteString("\nFiles are moved to macOS Trash where possible. CLI actions run directly.\n\n")
 	inner.WriteString(dangerStyle.Render("[y] Confirm delete") + "    " + safeStyle.Render("[n / Esc] Cancel"))
@@ -800,7 +807,8 @@ func (m Model) viewConfirm() string {
 func (m Model) viewDeleting() string {
 	var b strings.Builder
 	b.WriteString(titleStyle.Render("shed") + " — Cleaning selected items\n\n")
-	b.WriteString(fmt.Sprintf("%s %s\n", m.spinner.View(), m.deletingLabel))
-	b.WriteString(mutedStyle.Render(fmt.Sprintf("\nRemaining: %d · Reclaimed so far: %s\n", len(m.pendingQueue), FormatBytes(m.reclaimedBytes))))
+	b.WriteString(fmt.Sprintf("%s %s\n\n", m.spinner.View(), m.deletingLabel))
+	b.WriteString(mutedStyle.Render(fmt.Sprintf("Remaining: %d · Reclaimed so far: %s", len(m.pendingQueue), FormatBytes(m.reclaimedBytes))))
+	b.WriteByte('\n')
 	return b.String()
 }

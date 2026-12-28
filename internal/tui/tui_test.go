@@ -91,10 +91,21 @@ func TestReportSelectionConfirmAndDelete(t *testing.T) {
 		},
 	})
 
-	// Verify scanning view includes concise local/privacy reminder.
-	scanView := m.View()
-	if !strings.Contains(scanView, "100% local") || !strings.Contains(scanView, "selected agent CLI") {
-		t.Errorf("scanning view missing privacy reminder:\n%s", scanView)
+	// Verify scanning view includes full privacy disclaimer and spinner line is flush-left.
+	rawScanView := m.View()
+	scanView := strings.Join(strings.Fields(strings.ReplaceAll(rawScanView, "│", " ")), " ")
+	for _, want := range []string{"No data is ever sent to the tool creator", "handled locally", "selected agent CLI"} {
+		if !strings.Contains(scanView, want) {
+			t.Errorf("scanning view missing %q:\n%s", want, rawScanView)
+		}
+	}
+	for _, line := range strings.Split(rawScanView, "\n") {
+		if strings.Contains(line, "Starting local read-only disk scan") {
+			if strings.HasPrefix(line, " ") {
+				t.Errorf("spinner line has unwanted leading whitespace: %q", line)
+			}
+			break
+		}
 	}
 
 	// Transition scanDone -> verifyDone -> stateReport.

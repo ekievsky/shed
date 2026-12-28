@@ -184,3 +184,109 @@ func TestFindDuplicateArchivesAndInstallers(t *testing.T) {
 		t.Fatalf("expected 1 duplicate_pair anomaly, got %+v", anomalies)
 	}
 }
+
+func writeNonSparseMB(t *testing.T, path string, mb int) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := make([]byte, 1024*1024)
+	for i := 0; i < mb; i++ {
+		if _, err := f.Write(chunk); err != nil {
+			_ = f.Close()
+			t.Fatal(err)
+		}
+	}
+	_ = f.Close()
+}
+
+func TestFindCrossStackProjectArtifacts(t *testing.T) {
+	root := t.TempDir()
+
+	// Rust project WITH Cargo.toml -> target MUST match.
+	rustDir := filepath.Join(root, "rust-app")
+	if err := os.MkdirAll(rustDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rustDir, "Cargo.toml"), []byte("[package]\nname=\"x\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeNonSparseMB(t, filepath.Join(rustDir, "target", "artifact.bin"), 52)
+
+	// Plain folder named target WITHOUT Cargo.toml -> MUST NOT match.
+	writeNonSparseMB(t, filepath.Join(root, "plain-app", "target", "artifact.bin"), 52)
+
+	// Elixir project WITH mix.exs -> _build MUST match.
+	elixirDir := filepath.Join(root, "elixir-app")
+	if err := os.MkdirAll(elixirDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(elixirDir, "mix.exs"), []byte("defmodule X do end\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeNonSparseMB(t, filepath.Join(elixirDir, "_build", "dev.beam"), 52)
+
+	// Plain folder named _build WITHOUT mix.exs -> MUST NOT match.
+	writeNonSparseMB(t, filepath.Join(root, "other-app", "_build", "data.bin"), 52)
+
+	// Frontend caches + Terraform providers.
+	writeNonSparseMB(t, filepath.Join(root, "web-app", ".next", "cache.bin"), 52)
+	writeNonSparseMB(t, filepath.Join(root, "mono-app", ".turbo", "cache.bin"), 52)
+	writeNonSparseMB(t, filepath.Join(root, "infra", ".terraform", "provider.bin"), 52)
+
+	cache := NewSizeCache()
+	hotspots := FindProjectArtifacts(context.Background(), []string{root}, 4, cache)
+	found := make(map[string]int)
+	for _, h := range hotspots {
+		found[h.ID] = len(h.Paths)
+	}
+	if found["proj-rust-target"] != 1 {
+		t.Errorf("expected 1 Rust target match, got %d (hotspots=%+v)", found["proj-rust-target"], found)
+	}
+	if found["proj-elixir-_build"] != 1 {
+		t.Errorf("expected 1 Elixir _build match, got %d (hotspots=%+v)", found["proj-elixir-_build"], found)
+	}
+	if found["proj-frontend-build-cache"] != 2 {
+		t.Errorf("expected 2 frontend build cache matches (.next + .turbo), got %d (hotspots=%+v)", found["proj-frontend-build-cache"], found)
+	}
+	if found["proj-terraform-providers"] != 1 {
+		t.Errorf("expected 1 Terraform providers match, got %d (hotspots=%+v)", found["proj-terraform-providers"], found)
+	}
+}
+
+func TestDiscoverProjectRootsAndXDGCacheSplit(t *testing.T) {
+	home := t.TempDir()
+	for _, name := range []string{"Projects", "Developer", "src"} {
+		if err := os.MkdirAll(filepath.Join(home, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	roots := discoverProjectRoots(home)
+	if len(roots) != 3 {
+		t.Fatalf("expected 3 existing roots, got %v", roots)
+	}
+
+	// Verify ~/.cache splits huggingface, uv, pre-commit without a duplicate parent ~/.cache hotspot.
+	writeNonSparseMB(t, filepath.Join(home, ".cache", "huggingface", "model.bin"), 52)
+	writeNonSparseMB(t, filepath.Join(home, ".cache", "uv", "wheel.bin"), 52)
+	writeNonSparseMB(t, filepath.Join(home, ".cache", "pre-commit", "env.bin"), 52)
+
+	cache := NewSizeCache()
+	hs := scanXDGUserCache(context.Background(), home, cache)
+	ids := make(map[string]bool)
+	for _, h := range hs {
+		ids[h.ID] = true
+	}
+	for _, want := range []string{"xdg-huggingface", "xdg-uv", "xdg-pre-commit"} {
+		if !ids[want] {
+			t.Errorf("expected %q in scanXDGUserCache output, got %v", want, ids)
+		}
+	}
+	if ids["dot-cache"] {
+		t.Errorf("did not expect coarse dot-cache hotspot")
+	}
+}

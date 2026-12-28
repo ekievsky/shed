@@ -105,10 +105,7 @@ func Scan(ctx context.Context, homeDir string, progress ProgressFunc) (*types.Sc
 		addHotspots(scanCachesAndDotdirs(ctx, homeDir, cache)...)
 	})
 	run("Scanning project build artifacts...", func() {
-		roots := []string{
-			filepath.Join(homeDir, "Desktop"),
-			filepath.Join(homeDir, "Documents"),
-		}
+		roots := discoverProjectRoots(homeDir)
 		addHotspots(FindProjectArtifacts(ctx, roots, 5, cache)...)
 	})
 	run("Checking duplicate archives & installers...", func() {
@@ -273,6 +270,39 @@ func collectMatchedPaths(hotspots []types.Hotspot) []string {
 		}
 	}
 	return out
+}
+
+func discoverProjectRoots(homeDir string) []string {
+	candidates := []string{
+		"Desktop",
+		"Documents",
+		"Projects",
+		"Developer",
+		"Code",
+		"Workspace",
+		"Workspaces",
+		"src",
+		"Repos",
+		"dev",
+		"work",
+		"git",
+	}
+	seen := make(map[string]bool, len(candidates))
+	var roots []string
+	for _, name := range candidates {
+		full := filepath.Join(homeDir, name)
+		key := strings.ToLower(name)
+		if seen[key] {
+			continue
+		}
+		fi, err := os.Stat(full)
+		if err != nil || !fi.IsDir() {
+			continue
+		}
+		seen[key] = true
+		roots = append(roots, full)
+	}
+	return roots
 }
 
 func isPathCoveredByHotspot(dir string, matched []string) bool {

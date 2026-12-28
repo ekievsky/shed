@@ -311,20 +311,48 @@ func scanCachesAndDotdirs(ctx context.Context, home string, cache *SizeCache) []
 		details  string
 		action   types.ActionKind
 	}{
+		// Mobile & IDE caches
 		{"cache-periphery", "Caches", "Periphery DerivedData Cache", filepath.Join(home, "Library/Caches/com.github.peripheryapp"), 1, "Build cache from Periphery dead-code scans; regenerated automatically.", types.ActionTrashPath},
 		{"cache-swiftlint", "Caches", "SwiftLint Cache", filepath.Join(home, "Library/Caches/SwiftLint"), 1, "Linter cache; regenerated automatically.", types.ActionTrashPath},
 		{"cache-jetbrains", "Caches", "JetBrains Cache", filepath.Join(home, "Library/Caches/JetBrains"), 1, "IDE caches and indexes; regenerated on launch.", types.ActionTrashPath},
 		{"cache-rpi", "Caches", "Raspberry Pi Imager Cache", filepath.Join(home, "Library/Caches/Raspberry Pi/Imager"), 1, "Cached OS images downloaded by Raspberry Pi Imager.", types.ActionTrashPath},
 		{"cache-swiftpm", "Caches", "SwiftPM Package Cache", filepath.Join(home, "Library/Caches/org.swift.swiftpm"), 2, "Cached Swift Package Manager repositories and binary artifacts; re-downloads on build.", types.ActionTrashPath},
-		{"cache-pip", "Caches", "pip Wheel Cache", filepath.Join(home, "Library/Caches/pip"), 2, "Cached Python packages; re-downloads on install.", types.ActionTrashPath},
 		{"cache-cocoapods-lib", "Caches", "CocoaPods Cache", filepath.Join(home, "Library/Caches/CocoaPods"), 2, "Downloaded CocoaPods specs and archives.", types.ActionTrashPath},
 		{"dot-cocoapods", "Package Caches", "CocoaPods Repos (~/.cocoapods)", filepath.Join(home, ".cocoapods/repos"), 2, "Local CocoaPods spec repos; re-downloaded on pod install.", types.ActionTrashPath},
-		{"dot-gradle", "Package Caches", "Gradle Caches (~/.gradle/caches)", filepath.Join(home, ".gradle/caches"), 2, "Cached Gradle dependencies and build artifacts.", types.ActionTrashPath},
-		{"dot-npm", "Package Caches", "npm Cache (~/.npm)", filepath.Join(home, ".npm"), 2, "Cached npm tarballs; re-downloaded on install.", types.ActionTrashPath},
 		{"dot-pub-cache", "Package Caches", "Dart/Flutter pub cache (~/.pub-cache)", filepath.Join(home, ".pub-cache"), 2, "Cached Dart/Flutter packages; re-downloaded on pub get.", types.ActionTrashPath},
 		{"dot-konan", "Package Caches", "Kotlin/Native Toolchain (~/.konan)", filepath.Join(home, ".konan"), 2, "Cached Kotlin Multiplatform native compilers and dependencies.", types.ActionTrashPath},
+
+		// Frontend / JS caches & browser binaries
+		{"dot-npm", "Package Caches", "npm Cache (~/.npm)", filepath.Join(home, ".npm"), 2, "Cached npm tarballs; re-downloaded on install.", types.ActionTrashPath},
+		{"pnpm-store-lib", "Package Caches", "pnpm Store (~/Library/pnpm/store)", filepath.Join(home, "Library/pnpm/store"), 2, "Content-addressable pnpm package store; re-downloaded on install.", types.ActionTrashPath},
+		{"pnpm-store-local", "Package Caches", "pnpm Store (~/.local/share/pnpm/store)", filepath.Join(home, ".local/share/pnpm/store"), 2, "Content-addressable pnpm package store; re-downloaded on install.", types.ActionTrashPath},
+		{"cache-yarn", "Package Caches", "Yarn Cache", filepath.Join(home, "Library/Caches/Yarn"), 2, "Cached Yarn packages; re-downloaded on install.", types.ActionTrashPath},
+		{"bun-cache", "Package Caches", "Bun Install Cache (~/.bun/install/cache)", filepath.Join(home, ".bun/install/cache"), 2, "Cached Bun packages; re-downloaded on install.", types.ActionTrashPath},
+		{"cache-playwright", "Caches", "Playwright Browsers", filepath.Join(home, "Library/Caches/ms-playwright"), 2, "Downloaded headless browser binaries; re-download via `npx playwright install`.", types.ActionTrashPath},
+		{"cache-cypress", "Caches", "Cypress Binary Cache", filepath.Join(home, "Library/Caches/Cypress"), 2, "Downloaded Cypress test runner binaries; re-download via `npx cypress install`.", types.ActionTrashPath},
+
+		// Backend caches (Go, Rust, Python, JVM)
+		{"cache-go-build", "Caches", "Go Build Cache", filepath.Join(home, "Library/Caches/go-build"), 1, "Compiled Go build cache; regenerated automatically on build.", types.ActionTrashPath},
+		{"go-mod-cache", "Package Caches", "Go Module Cache (~/go/pkg/mod)", filepath.Join(home, "go/pkg/mod"), 2, "Downloaded Go modules (read-only files). Remove cleanly with `go clean -modcache`.", types.ActionManualHint},
+		{"cargo-reg-cache", "Package Caches", "Rust Cargo Registry Cache", filepath.Join(home, ".cargo/registry/cache"), 2, "Compressed crate tarballs; re-downloaded on cargo build.", types.ActionTrashPath},
+		{"cargo-reg-src", "Package Caches", "Rust Cargo Registry Sources", filepath.Join(home, ".cargo/registry/src"), 2, "Extracted crate sources; re-extracted on cargo build.", types.ActionTrashPath},
+		{"cache-pip", "Caches", "pip Wheel Cache", filepath.Join(home, "Library/Caches/pip"), 2, "Cached Python packages; re-downloads on install.", types.ActionTrashPath},
+		{"cache-poetry", "Package Caches", "Poetry Cache", filepath.Join(home, "Library/Caches/pypoetry"), 2, "Cached Poetry packages and artifacts.", types.ActionTrashPath},
+		{"conda-miniconda", "Package Caches", "Miniconda Package Cache", filepath.Join(home, "miniconda3/pkgs"), 2, "Cached Conda packages. Remove safely via `conda clean --all`.", types.ActionManualHint},
+		{"conda-anaconda", "Package Caches", "Anaconda Package Cache", filepath.Join(home, "anaconda3/pkgs"), 2, "Cached Conda packages. Remove safely via `conda clean --all`.", types.ActionManualHint},
+		{"conda-miniforge", "Package Caches", "Miniforge Package Cache", filepath.Join(home, "miniforge3/pkgs"), 2, "Cached Conda packages. Remove safely via `conda clean --all`.", types.ActionManualHint},
+		{"dot-gradle", "Package Caches", "Gradle Caches (~/.gradle/caches)", filepath.Join(home, ".gradle/caches"), 2, "Cached Gradle dependencies and build artifacts.", types.ActionTrashPath},
 		{"dot-m2", "Package Caches", "Maven Repository (~/.m2)", filepath.Join(home, ".m2"), 2, "Cached Maven artifacts.", types.ActionTrashPath},
-		{"dot-cache", "Package Caches", "XDG User Cache (~/.cache)", filepath.Join(home, ".cache"), 2, "Mixed CLI caches (e.g. whisper, pre-commit, runtimes); verify subfolders before removing.", types.ActionTrashPath},
+		{"dot-ivy2", "Package Caches", "Ivy/sbt Cache (~/.ivy2/cache)", filepath.Join(home, ".ivy2/cache"), 2, "Cached sbt/Ivy JVM dependencies.", types.ActionTrashPath},
+
+		// DevOps / Cloud / Containers
+		{"dot-colima", "DevOps", "Colima VMs (~/.colima)", filepath.Join(home, ".colima"), 3, "Local container VM disks. Manage via `colima delete` or `docker system prune`.", types.ActionManualHint},
+		{"dot-lima", "DevOps", "Lima VMs (~/.lima)", filepath.Join(home, ".lima"), 3, "Local Linux VM images. Manage via `limactl list` / `limactl delete`.", types.ActionManualHint},
+		{"dot-minikube", "DevOps", "Minikube Clusters (~/.minikube)", filepath.Join(home, ".minikube"), 2, "Local Kubernetes cluster images & state. Remove via `minikube delete --all --purge`.", types.ActionManualHint},
+		{"terraform-plugins", "DevOps", "Terraform Plugin Cache", filepath.Join(home, ".terraform.d/plugin-cache"), 2, "Cached Terraform provider plugins; re-downloaded on `terraform init`.", types.ActionTrashPath},
+		{"cache-helm", "DevOps", "Helm Chart Cache", filepath.Join(home, "Library/Caches/helm"), 2, "Cached Helm chart repositories and archives.", types.ActionTrashPath},
+
+		// AI / ML models & Trash
 		{"dot-ollama", "AI Models", "Ollama Model Weights (~/.ollama/models)", filepath.Join(home, ".ollama/models"), 2, "Downloaded local LLM weights. Prefer removing individual models via `ollama rm <name:tag>`.", types.ActionManualHint},
 		{"dot-lmstudio", "AI Models", "LM Studio Models (~/.lmstudio/models)", filepath.Join(home, ".lmstudio/models"), 2, "Downloaded local LLM weights. Prefer removing via LM Studio -> My Models.", types.ActionManualHint},
 		{"trash", "Trash", "macOS Trash (~/.Trash)", filepath.Join(home, ".Trash"), 1, "Items already moved to Trash. Review in Finder before emptying.", types.ActionManualHint},
@@ -350,6 +378,9 @@ func scanCachesAndDotdirs(ctx context.Context, home string, cache *SizeCache) []
 			Action:        act,
 		})
 	}
+
+	// Inspect ~/.cache by subfolder to avoid coarse double-counting and surface ML/backend caches cleanly.
+	out = append(out, scanXDGUserCache(ctx, home, cache)...)
 
 	// Scan ~/Library/Caches for *.ShipIt and *-updater auto-update staging caches.
 	cachesDir := filepath.Join(home, "Library", "Caches")
@@ -421,6 +452,78 @@ func scanCachesAndDotdirs(ctx context.Context, home string, cache *SizeCache) []
 	return out
 }
 
+func scanXDGUserCache(ctx context.Context, home string, cache *SizeCache) []types.Hotspot {
+	xdgCache := filepath.Join(home, ".cache")
+	entries, err := os.ReadDir(xdgCache)
+	if err != nil {
+		return nil
+	}
+
+	known := map[string]struct {
+		id       string
+		category string
+		title    string
+		tier     int
+		details  string
+		action   types.ActionKind
+	}{
+		"huggingface":    {"xdg-huggingface", "AI Models", "HuggingFace Cache (~/.cache/huggingface)", 2, "Downloaded ML model weights and datasets; re-downloads on load.", types.ActionTrashPath},
+		"torch":          {"xdg-torch", "AI Models", "PyTorch Hub Cache (~/.cache/torch)", 2, "Downloaded PyTorch pretrained weights; re-downloads on load.", types.ActionTrashPath},
+		"uv":             {"xdg-uv", "Package Caches", "uv Python Cache (~/.cache/uv)", 2, "Cached Python wheels and archives from uv; re-downloads on install.", types.ActionTrashPath},
+		"whisper":        {"xdg-whisper", "AI Models", "Whisper Model Cache (~/.cache/whisper)", 2, "Downloaded Whisper audio transcription models.", types.ActionTrashPath},
+		"pre-commit":     {"xdg-pre-commit", "Caches", "pre-commit Cache (~/.cache/pre-commit)", 1, "Cached pre-commit hook virtualenvs; regenerated automatically on commit.", types.ActionTrashPath},
+		"ms-playwright":  {"xdg-playwright", "Caches", "Playwright Browsers (~/.cache/ms-playwright)", 2, "Downloaded headless browser binaries; re-download via `npx playwright install`.", types.ActionTrashPath},
+		"pip":            {"xdg-pip", "Caches", "pip Cache (~/.cache/pip)", 2, "Cached Python packages; re-downloads on install.", types.ActionTrashPath},
+		"codex-runtimes": {"xdg-codex-runtimes", "Caches", "Codex Runtimes (~/.cache/codex-runtimes)", 2, "Managed Codex runtime binaries; review before removing.", types.ActionManualHint},
+	}
+
+	var out []types.Hotspot
+	for _, ent := range entries {
+		name := ent.Name()
+		full := filepath.Join(xdgCache, name)
+		spec, isKnown := known[name]
+		minSz := int64(defaultMinBytes)
+		if !isKnown {
+			minSz = 250 * 1024 * 1024
+		}
+		sz, sErr := cache.Get(ctx, full)
+		if sErr != nil || sz < minSz {
+			continue
+		}
+		if isKnown {
+			act := types.Action{Kind: spec.action, Path: full}
+			if spec.action == types.ActionManualHint {
+				act.Hint = spec.details
+			}
+			out = append(out, types.Hotspot{
+				ID:            spec.id,
+				Category:      spec.category,
+				Title:         spec.title,
+				Path:          full,
+				SizeBytes:     sz,
+				Details:       spec.details,
+				SuggestedTier: spec.tier,
+				Action:        act,
+			})
+		} else {
+			out = append(out, types.Hotspot{
+				ID:            "xdg-other-" + strings.ToLower(name),
+				Category:      "Caches",
+				Title:         fmt.Sprintf("XDG Cache: ~/.cache/%s", name),
+				Path:          full,
+				SizeBytes:     sz,
+				Details:       "Large ~/.cache subdirectory not matched by a built-in rule; review before removing.",
+				SuggestedTier: 2,
+				Action: types.Action{
+					Kind: types.ActionTrashPath,
+					Path: full,
+				},
+			})
+		}
+	}
+	return out
+}
+
 // FindProjectArtifacts walks roots up to maxDepth looking for regenerable build/dependency dirs.
 func FindProjectArtifacts(ctx context.Context, roots []string, maxDepth int, cache *SizeCache) []types.Hotspot {
 	type found struct {
@@ -452,6 +555,14 @@ func FindProjectArtifacts(ctx context.Context, roots []string, maxDepth int, cac
 			switch {
 			case name == ".build" || name == "build":
 				hits = append(hits, found{full, "build", 1})
+			case name == "target" && hasSiblingFile(dir, "Cargo.toml"):
+				hits = append(hits, found{full, "Rust target", 1})
+			case name == "_build" && hasSiblingFile(dir, "mix.exs"):
+				hits = append(hits, found{full, "Elixir _build", 1})
+			case name == ".next" || name == ".nuxt" || name == ".turbo" || name == ".parcel-cache":
+				hits = append(hits, found{full, "frontend build cache", 1})
+			case name == ".terraform":
+				hits = append(hits, found{full, "Terraform providers", 2})
 			case strings.Contains(lower, "derived_data") || strings.Contains(lower, "deriveddata"):
 				hits = append(hits, found{full, "derived_data", 1})
 			case name == "node_modules":
@@ -551,6 +662,11 @@ func FindProjectArtifacts(ctx context.Context, roots []string, maxDepth int, cac
 		return out[i].SizeBytes > out[j].SizeBytes
 	})
 	return out
+}
+
+func hasSiblingFile(dir, name string) bool {
+	fi, err := os.Stat(filepath.Join(dir, name))
+	return err == nil && !fi.IsDir()
 }
 
 func isUnityProject(dir string) bool {

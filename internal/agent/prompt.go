@@ -35,9 +35,9 @@ YOUR TASK:
    - Do NOT re-scan the whole home directory or any already-sized hotspot.
    - If any inspection command is denied or unavailable, immediately finish and return the complete AuditReport JSON from the provided ScanReport.
 3. Produce a verified, deduplicated, tiered AuditReport JSON conforming strictly to the required schema:
-   - Tier 1: safe, regenerable (caches, build artifacts, unavailable simulators, old iOS DeviceSupport, VS Code orphans, ShipIt/updater caches, Docker prune).
-   - Tier 2: regenerable with re-download cost (old simulator runtimes, Android SDK images/AVDs, package caches, node_modules/Pods/venv, local LLM models).
-   - Tier 3: user judgment (games, personal media, Photos Library, duplicate archives/folders, leftover installers, Xcode Archives, app internals).
+   - Tier 1: safe, regenerable (caches, Go/Rust/Elixir/frontend/Xcode build artifacts, unavailable simulators, old iOS DeviceSupport, VS Code orphans, ShipIt/updater caches, Docker prune, pre-commit).
+   - Tier 2: regenerable with re-download cost (old simulator runtimes, Android SDK images/AVDs, package caches like pnpm/yarn/bun/npm/uv/pip/cargo/gradle/maven/helm/terraform, Playwright/Cypress browsers, node_modules/Pods/venv/.terraform, Minikube, local LLM & ML weights like Ollama/LM Studio/HuggingFace/PyTorch).
+   - Tier 3: user judgment (games, personal media, Photos Library, duplicate archives/folders, leftover installers, Xcode Archives, Colima/Lima VMs, app internals).
 
 IMPORTANT RULES:
 - Avoid double-counting mounted CoreSimulator DMGs vs AssetsV2 or overlapping parent/child paths.

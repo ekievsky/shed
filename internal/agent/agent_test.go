@@ -179,7 +179,7 @@ func TestBuildArgsAllAdapters(t *testing.T) {
 	if err != nil || bin != "codex" {
 		t.Fatalf("codex BuildArgs = (%q, %v, %v)", bin, args, err)
 	}
-	for _, want := range []string{"exec", "--sandbox", "read-only", "--output-schema", "/tmp/s.json", "-o", "/tmp/o.json", "mcp_servers={}", "-"} {
+	for _, want := range []string{"exec", "--sandbox", "read-only", "--output-schema", "/tmp/s.json", "-o", "/tmp/o.json", "--ignore-user-config", "-"} {
 		if !slices.Contains(args, want) {
 			t.Errorf("codex args missing %q: %v", want, args)
 		}

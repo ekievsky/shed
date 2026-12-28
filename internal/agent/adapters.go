@@ -85,7 +85,7 @@ func (r *CLIRunner) BuildArgs(homeDir, schemaFile, outFile, prompt string) (stri
 			"--output-schema", schemaFile,
 			"-o", outFile,
 			"-c", `sandbox_permissions=["disk-full-read-access"]`,
-			"-c", `mcp_servers={}`,
+			"--ignore-user-config",
 		}
 		if r.Model != "" {
 			args = append(args, "-m", r.Model)

@@ -1,0 +1,207 @@
+package agent
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"shed/internal/config"
+	"shed/internal/types"
+)
+
+func TestAuditReportJSONSchemaIsStrictValidJSON(t *testing.T) {
+	var schema map[string]any
+	if err := json.Unmarshal([]byte(AuditReportJSONSchema), &schema); err != nil {
+		t.Fatalf("AuditReportJSONSchema invalid JSON: %v", err)
+	}
+	// Verify every object node has additionalProperties: false and required matching properties.
+	var check func(node map[string]any, path string)
+	check = func(node map[string]any, path string) {
+		if typ, _ := node["type"].(string); typ == "object" {
+			if ap, ok := node["additionalProperties"].(bool); !ok || ap {
+				t.Errorf("%s: object missing additionalProperties: false", path)
+			}
+			props, _ := node["properties"].(map[string]any)
+			reqRaw, _ := node["required"].([]any)
+			reqSet := make(map[string]bool)
+			for _, r := range reqRaw {
+				if s, ok := r.(string); ok {
+					reqSet[s] = true
+				}
+			}
+			for k, v := range props {
+				if !reqSet[k] {
+					t.Errorf("%s: property %q missing from required", path, k)
+				}
+				if sub, ok := v.(map[string]any); ok {
+					check(sub, path+"."+k)
+				}
+			}
+		}
+		if items, ok := node["items"].(map[string]any); ok {
+			check(items, path+"[]")
+		}
+	}
+	check(schema, "$")
+}
+
+func TestParseAuditReportFormatsAndSanitization(t *testing.T) {
+	sample := `{
+  "headline": "879 GiB used / 926 GiB total — 10 GiB free",
+  "low_space_warning": "Low space!",
+  "total_reclaimable_bytes": 0,
+  "tier1_bytes": 0,
+  "tier2_bytes": 0,
+  "tier3_bytes": 0,
+  "snapshots_note": "com.apple.os.update-* are system-managed",
+  "suggested_order": ["DerivedData"],
+  "items": [
+    {
+      "id": "dd",
+      "tier": 1,
+      "title": "Xcode DerivedData",
+      "size_bytes": 8000000000,
+      "path": "/Users/alice/Library/Developer/Xcode/DerivedData",
+      "reason": "Regenerable build cache",
+      "caution": "",
+      "action": {"kind": "trash_path", "path": "/Users/alice/Library/Developer/Xcode/DerivedData", "paths": [], "runtime_uuid": "", "display_cmd": "", "hint": ""}
+    },
+    {
+      "id": "ssh",
+      "tier": 1,
+      "title": "Bad SSH",
+      "size_bytes": 1000,
+      "path": "/Users/alice/.ssh",
+      "reason": "Should be downgraded",
+      "caution": "",
+      "action": {"kind": "trash_path", "path": "/Users/alice/.ssh", "paths": [], "runtime_uuid": "", "display_cmd": "", "hint": ""}
+    }
+  ]
+}`
+
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{"raw", sample},
+		{"fenced", "Here is the report:\n```json\n" + sample + "\n```\n"},
+		{"claude_envelope", func() string {
+			b, _ := json.Marshal(map[string]any{"type": "result", "result": "```json\n" + sample + "\n```"})
+			return string(b)
+		}()},
+		{"structured_output_envelope", func() string {
+			var obj map[string]any
+			_ = json.Unmarshal([]byte(sample), &obj)
+			b, _ := json.Marshal(map[string]any{"structured_output": obj})
+			return string(b)
+		}()},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rep, err := ParseAuditReport([]byte(tc.raw), "/Users/alice")
+			if err != nil {
+				t.Fatalf("ParseAuditReport failed: %v", err)
+			}
+			if rep.Tier1Bytes != 8000001000 || rep.TotalReclaimableBytes != 8000001000 {
+				t.Errorf("totals not recomputed properly: t1=%d total=%d", rep.Tier1Bytes, rep.TotalReclaimableBytes)
+			}
+			if rep.Items[0].Action.Kind != types.ActionTrashPath {
+				t.Errorf("expected DerivedData trash_path, got %s", rep.Items[0].Action.Kind)
+			}
+			if rep.Items[1].Action.Kind != types.ActionManualHint {
+				t.Errorf("expected .ssh downgraded to manual_hint, got %s", rep.Items[1].Action.Kind)
+			}
+		})
+	}
+
+	if _, err := ParseAuditReport([]byte(""), "/Users/alice"); err == nil {
+		t.Error("expected error on empty output")
+	}
+	if _, err := ParseAuditReport([]byte("not json at all"), "/Users/alice"); err == nil {
+		t.Error("expected error on non-json output")
+	}
+}
+
+func TestBuildArgsAllAdapters(t *testing.T) {
+	home := "/Users/alice"
+
+	cr, _ := NewRunner(config.AgentClaude, "sonnet")
+	bin, args, err := cr.(*CLIRunner).BuildArgs(home, "/tmp/s.json", "/tmp/o.json")
+	if err != nil || bin != "claude" {
+		t.Fatalf("claude BuildArgs = (%q, %v, %v)", bin, args, err)
+	}
+	for _, want := range []string{"-p", "--permission-mode", "plan", "--disallowedTools", "Write", "--model", "sonnet", "--add-dir", home} {
+		if !slices.Contains(args, want) {
+			t.Errorf("claude args missing %q: %v", want, args)
+		}
+	}
+
+	xr, _ := NewRunner(config.AgentCodex, "")
+	bin, args, err = xr.(*CLIRunner).BuildArgs(home, "/tmp/s.json", "/tmp/o.json")
+	if err != nil || bin != "codex" {
+		t.Fatalf("codex BuildArgs = (%q, %v, %v)", bin, args, err)
+	}
+	for _, want := range []string{"exec", "--sandbox", "read-only", "--output-schema", "/tmp/s.json", "-o", "/tmp/o.json", "-"} {
+		if !slices.Contains(args, want) {
+			t.Errorf("codex args missing %q: %v", want, args)
+		}
+	}
+	if slices.Contains(args, "-m") {
+		t.Errorf("did not expect -m when model empty: %v", args)
+	}
+
+	ar, _ := NewRunner(config.AgentAgy, "gemini")
+	bin, args, err = ar.(*CLIRunner).BuildArgs(home, "/tmp/s.json", "/tmp/o.json")
+	if err != nil || bin != "agy" {
+		t.Fatalf("agy BuildArgs = (%q, %v, %v)", bin, args, err)
+	}
+	for _, want := range []string{"-p", "--mode", "plan", "--sandbox", "--json-schema", "/tmp/s.json", "--model", "gemini", "--add-dir", home} {
+		if !slices.Contains(args, want) {
+			t.Errorf("agy args missing %q: %v", want, args)
+		}
+	}
+}
+
+func TestBuildPromptAndFallbackReport(t *testing.T) {
+	scan := &types.ScanReport{
+		HomeDir: "/Users/alice",
+		Disk: types.DiskInfo{
+			TotalBytes:  1000 * 1024 * 1024 * 1024,
+			UsedBytes:   990 * 1024 * 1024 * 1024,
+			AvailBytes:  10 * 1024 * 1024 * 1024,
+			CapacityPct: 99,
+		},
+		Snapshots: []types.SnapshotInfo{{Name: "com.apple.os.update-MSUPrepareUpdate", SystemManaged: true}},
+		Hotspots: []types.Hotspot{
+			{
+				ID:            "h1",
+				Title:         "DerivedData",
+				Path:          "/Users/alice/Library/Developer/Xcode/DerivedData",
+				SizeBytes:     8 * 1024 * 1024 * 1024,
+				SuggestedTier: 1,
+				Action:        types.Action{Kind: types.ActionTrashPath, Path: "/Users/alice/Library/Developer/Xcode/DerivedData"},
+			},
+		},
+	}
+
+	prompt, err := BuildPrompt(scan)
+	if err != nil {
+		t.Fatalf("BuildPrompt failed: %v", err)
+	}
+	if !strings.Contains(prompt, "IRON RULE") || !strings.Contains(prompt, "DerivedData") {
+		t.Errorf("prompt missing expected content")
+	}
+
+	fb := BuildFallbackReport(scan)
+	if fb.LowSpaceWarning == "" {
+		t.Errorf("expected low space warning for 10 GiB free")
+	}
+	if fb.SnapshotsNote == "" {
+		t.Errorf("expected snapshots note for com.apple.os.update-*")
+	}
+	if fb.Tier1Bytes != 8*1024*1024*1024 {
+		t.Errorf("Tier1Bytes = %d, want 8 GiB", fb.Tier1Bytes)
+	}
+}

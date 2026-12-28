@@ -54,6 +54,8 @@ func (r *CLIRunner) BuildArgs(homeDir, schemaFile, outFile, prompt string) (stri
 		args := []string{
 			"-p",
 			"--permission-mode", "plan",
+			"--strict-mcp-config",
+			"--mcp-config", `{"mcpServers":{}}`,
 			"--disallowedTools", "Write", "Edit", "NotebookEdit",
 			"--allowedTools", "Bash(du:*)", "Bash(ls:*)", "Bash(find:*)", "Bash(stat:*)", "Bash(head:*)", "Read", "Glob", "Grep",
 			"--output-format", "json",
@@ -73,6 +75,7 @@ func (r *CLIRunner) BuildArgs(homeDir, schemaFile, outFile, prompt string) (stri
 			"--output-schema", schemaFile,
 			"-o", outFile,
 			"-c", `sandbox_permissions=["disk-full-read-access"]`,
+			"-c", `mcp_servers={}`,
 		}
 		if r.Model != "" {
 			args = append(args, "-m", r.Model)
@@ -84,6 +87,7 @@ func (r *CLIRunner) BuildArgs(homeDir, schemaFile, outFile, prompt string) (stri
 		const agyReadOnlySettings = `{"permissions":{"allow":["command(du)","command(ls)","command(find)","command(stat)","command(head)","command(sort)","command(wc)","command(df)","command(regex:^(du|ls|find|stat|head|sort|wc|df)\\b[^;&]*$)"],"deny":["command(rm)","command(mv)","command(rmdir)","command(unlink)","command(truncate)","command(dd)"]}}`
 		args := []string{
 			"--mode", "plan",
+			"--effort", "medium",
 			"--settings", agyReadOnlySettings,
 			"--output-format", "json",
 			"--json-schema", schemaFile,
@@ -169,13 +173,7 @@ func (r *CLIRunner) Verify(ctx context.Context, scan *types.ScanReport) (*types.
 		if errDetail == "" {
 			errDetail = strings.TrimSpace(stdout.String())
 		}
-		if len(errDetail) > 400 {
-			errDetail = errDetail[:400] + "..."
-		}
-		if errDetail != "" {
-			return nil, fmt.Errorf("%s failed: %w (%s)", bin, err, errDetail)
-		}
-		return nil, fmt.Errorf("%s failed: %w", bin, err)
+		return nil, formatRunError(r.Agent, bin, err, errDetail)
 	}
 
 	var raw []byte
@@ -193,4 +191,17 @@ func (r *CLIRunner) Verify(ctx context.Context, scan *types.ScanReport) (*types.
 		return nil, fmt.Errorf("%s output invalid: %w", bin, err)
 	}
 	return report, nil
+}
+
+func formatRunError(agentID, bin string, err error, errDetail string) error {
+	if len(errDetail) > 400 {
+		errDetail = errDetail[:400] + "..."
+	}
+	if agentID == config.AgentAgy && (strings.Contains(errDetail, "print_timeout") || strings.Contains(errDetail, "DEADLINE_EXCEEDED")) {
+		return fmt.Errorf("%s timed out before finishing — a configured MCP server may be hanging on startup (check `agy mcp list`, e.g. `xcode` mcpbridge when Xcode is closed or awaiting permission). Press [a] to switch agent or [f] to view local scan results. (%s)", bin, errDetail)
+	}
+	if errDetail != "" {
+		return fmt.Errorf("%s failed: %w (%s)", bin, err, errDetail)
+	}
+	return fmt.Errorf("%s failed: %w", bin, err)
 }

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -150,7 +151,7 @@ func TestBuildArgsAllAdapters(t *testing.T) {
 	if err != nil || bin != "claude" {
 		t.Fatalf("claude BuildArgs = (%q, %v, %v)", bin, args, err)
 	}
-	for _, want := range []string{"-p", "--permission-mode", "plan", "--disallowedTools", "Write", "--model", "sonnet", "--add-dir", home} {
+	for _, want := range []string{"-p", "--permission-mode", "plan", "--strict-mcp-config", "--mcp-config", "--disallowedTools", "Write", "--model", "sonnet", "--add-dir", home} {
 		if !slices.Contains(args, want) {
 			t.Errorf("claude args missing %q: %v", want, args)
 		}
@@ -161,7 +162,7 @@ func TestBuildArgsAllAdapters(t *testing.T) {
 	if err != nil || bin != "codex" {
 		t.Fatalf("codex BuildArgs = (%q, %v, %v)", bin, args, err)
 	}
-	for _, want := range []string{"exec", "--sandbox", "read-only", "--output-schema", "/tmp/s.json", "-o", "/tmp/o.json", "-"} {
+	for _, want := range []string{"exec", "--sandbox", "read-only", "--output-schema", "/tmp/s.json", "-o", "/tmp/o.json", "mcp_servers={}", "-"} {
 		if !slices.Contains(args, want) {
 			t.Errorf("codex args missing %q: %v", want, args)
 		}
@@ -175,7 +176,7 @@ func TestBuildArgsAllAdapters(t *testing.T) {
 	if err != nil || bin != "agy" {
 		t.Fatalf("agy BuildArgs = (%q, %v, %v)", bin, args, err)
 	}
-	for _, want := range []string{"--mode", "plan", "--settings", "--json-schema", "/tmp/s.json", "--model", "gemini", "--add-dir", home, "-p=hello world"} {
+	for _, want := range []string{"--mode", "plan", "--effort", "medium", "--settings", "--json-schema", "/tmp/s.json", "--model", "gemini", "--add-dir", home, "-p=hello world"} {
 		if !slices.Contains(args, want) {
 			t.Errorf("agy args missing %q: %v", want, args)
 		}
@@ -227,5 +228,15 @@ func TestBuildPromptAndFallbackReport(t *testing.T) {
 	}
 	if fb.Tier1Bytes != 8*1024*1024*1024 {
 		t.Errorf("Tier1Bytes = %d, want 8 GiB", fb.Tier1Bytes)
+	}
+}
+
+func TestFormatRunErrorAgyTimeoutHint(t *testing.T) {
+	err := formatRunError(config.AgentAgy, "agy", errors.New("exit status 3"), `AGY_ERROR: {"status":"DEADLINE_EXCEEDED","reason":"print_timeout"}`)
+	msg := err.Error()
+	for _, want := range []string{"agy mcp list", "xcode", "[a]", "[f]"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("expected agy timeout hint to contain %q, got: %s", want, msg)
+		}
 	}
 }

@@ -3,9 +3,12 @@ package agent
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"shed/internal/config"
 	"shed/internal/types"
@@ -141,6 +144,20 @@ func TestParseAuditReportFormatsAndSanitization(t *testing.T) {
 	if _, err := ParseAuditReport([]byte(agyDenied), "/Users/alice"); err == nil || !strings.Contains(err.Error(), "Bash") {
 		t.Errorf("expected actionable agy denied_actions error, got: %v", err)
 	}
+
+	// Regression: Antigravity stream-json result event wrapping structured_output.
+	var obj map[string]any
+	_ = json.Unmarshal([]byte(sample), &obj)
+	streamOK, _ := json.Marshal(map[string]any{"event": "result", "result": map[string]any{"status": "SUCCESS", "structured_output": obj}})
+	if rep, err := ParseAuditReport(streamOK, "/Users/alice"); err != nil || len(rep.Items) != 2 {
+		t.Errorf("expected stream-json result parsed cleanly, got rep=%+v err=%v", rep, err)
+	}
+
+	// Regression: Antigravity stream-json result event wrapping denied_actions.
+	streamDenied := `{"event":"result","result":{"status":"SUCCESS","response":"","denied_actions":[{"action":"command","display_name":"Bash"}]}}`
+	if _, err := ParseAuditReport([]byte(streamDenied), "/Users/alice"); err == nil || !strings.Contains(err.Error(), "Bash") {
+		t.Errorf("expected stream-json denied_actions error, got: %v", err)
+	}
 }
 
 func TestBuildArgsAllAdapters(t *testing.T) {
@@ -176,7 +193,7 @@ func TestBuildArgsAllAdapters(t *testing.T) {
 	if err != nil || bin != "agy" {
 		t.Fatalf("agy BuildArgs = (%q, %v, %v)", bin, args, err)
 	}
-	for _, want := range []string{"--mode", "plan", "--effort", "medium", "--settings", "--json-schema", "/tmp/s.json", "--model", "gemini", "--add-dir", home, "-p=hello world"} {
+	for _, want := range []string{"--mode", "plan", "--effort", "medium", "--settings", "stream-json", "--json-schema", "/tmp/s.json", "--model", "gemini", "--add-dir", home, "-p=hello world"} {
 		if !slices.Contains(args, want) {
 			t.Errorf("agy args missing %q: %v", want, args)
 		}
@@ -238,5 +255,44 @@ func TestFormatRunErrorAgyTimeoutHint(t *testing.T) {
 		if !strings.Contains(msg, want) {
 			t.Errorf("expected agy timeout hint to contain %q, got: %s", want, msg)
 		}
+	}
+}
+
+func TestDiagnoseMCPConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	fastScript := filepath.Join(dir, "fast.py")
+	py := `import sys, json
+for line in sys.stdin:
+    msg = json.loads(line)
+    if msg.get("method") == "initialize":
+        print(json.dumps({"jsonrpc":"2.0","id":1,"result":{}}), flush=True)
+    elif msg.get("method") == "tools/list":
+        print(json.dumps({"jsonrpc":"2.0","id":2,"result":{"tools":[]}}), flush=True)
+`
+	if err := os.WriteFile(fastScript, []byte(py), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := map[string]any{
+		"mcpServers": map[string]any{
+			"fast":     map[string]any{"command": "python3", "args": []string{fastScript}},
+			"hanging":  map[string]any{"command": "sleep", "args": []string{"30"}},
+			"disabled": map[string]any{"command": "sleep", "args": []string{"30"}, "disabled": true},
+		},
+	}
+	b, _ := json.Marshal(cfg)
+	cfgPath := filepath.Join(dir, "mcp_config.json")
+	if err := os.WriteFile(cfgPath, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	hanging := diagnoseMCPConfigFile(t.Context(), cfgPath, 600*time.Millisecond)
+	elapsed := time.Since(start)
+	if len(hanging) != 1 || hanging[0] != "hanging" {
+		t.Fatalf("expected [hanging], got %v", hanging)
+	}
+	if elapsed > 3*time.Second {
+		t.Fatalf("expected fast probe, took %s", elapsed)
 	}
 }

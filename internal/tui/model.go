@@ -39,7 +39,7 @@ type Options struct {
 	Version    string
 	SaveConfig func(config.Config) error
 	ScanFn     func(ctx context.Context, home string, progress scanner.ProgressFunc) (*types.ScanReport, error)
-	VerifyFn   func(ctx context.Context, agentID, model string, scan *types.ScanReport) (*types.AuditReport, error)
+	VerifyFn   func(ctx context.Context, agentID, model string, scan *types.ScanReport, progress agent.ProgressFunc) (*types.AuditReport, error)
 	DiskInfoFn func(ctx context.Context) (types.DiskInfo, error)
 	ExecuteFn  func(ctx context.Context, act types.Action) error
 	RevealFn   func(path string) error
@@ -120,12 +120,12 @@ func NewModel(opts Options) Model {
 		opts.ScanFn = scanner.Scan
 	}
 	if opts.VerifyFn == nil {
-		opts.VerifyFn = func(ctx context.Context, agentID, model string, scan *types.ScanReport) (*types.AuditReport, error) {
+		opts.VerifyFn = func(ctx context.Context, agentID, model string, scan *types.ScanReport, progress agent.ProgressFunc) (*types.AuditReport, error) {
 			r, err := agent.NewRunner(agentID, model)
 			if err != nil {
 				return nil, err
 			}
-			return r.Verify(ctx, scan)
+			return r.Verify(ctx, scan, progress)
 		}
 	}
 	if opts.DiskInfoFn == nil {
@@ -223,12 +223,24 @@ func (m Model) runScanCmd() tea.Cmd {
 }
 
 func (m Model) runVerifyCmd() tea.Cmd {
+	ch := m.progressCh
 	agentID := m.opts.Config.Agent
 	modelName := m.opts.Config.Model
 	scan := m.scan
 	verifyFn := m.opts.VerifyFn
 	return func() tea.Msg {
-		rep, err := verifyFn(context.Background(), agentID, modelName, scan)
+		rep, err := verifyFn(context.Background(), agentID, modelName, scan, func(stage string) {
+			if ch == nil {
+				return
+			}
+			select {
+			case ch <- stage:
+			default:
+			}
+		})
+		if ch != nil {
+			close(ch)
+		}
 		return verifyDoneMsg{report: rep, err: err}
 	}
 }
@@ -283,7 +295,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.scan = msg.scan
 		anomalies := len(msg.scan.Anomalies)
 		m.stageText = fmt.Sprintf("Verifying with %s (%d anomalies to inspect)...", config.AgentDisplayName(m.opts.Config.Agent), anomalies)
-		return m, tea.Batch(m.spinner.Tick, m.runVerifyCmd())
+		m.progressCh = make(chan string, 32)
+		return m, tea.Batch(m.spinner.Tick, m.runVerifyCmd(), waitProgressCmd(m.progressCh))
 
 	case verifyDoneMsg:
 		if msg.err != nil {

@@ -119,7 +119,9 @@ func TestSmokeAgentVerify(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	rep, err := runner.Verify(context.Background(), scan)
+	rep, err := runner.Verify(context.Background(), scan, func(stage string) {
+		t.Logf("[+%5.1fs] %s", time.Since(start).Seconds(), stage)
+	})
 	if err != nil {
 		t.Fatalf("agent %s Verify failed after %s: %v", agentID, time.Since(start).Round(time.Millisecond), err)
 	}
@@ -135,4 +137,10 @@ func TestSmokeAgentVerify(t *testing.T) {
 	for _, it := range rep.Items {
 		t.Logf("  [T%d] %9s  %-42s  action=%s", it.Tier, tui.FormatBytes(it.SizeBytes), it.Title, it.Action.Kind)
 	}
+}
+
+func TestSmokeDiagnoseMCP(t *testing.T) {
+	start := time.Now()
+	hanging := agent.DiagnoseHangingMCP(context.Background(), "", 4*time.Second)
+	t.Logf("DiagnoseHangingMCP completed in %s: hanging=%v", time.Since(start).Round(time.Millisecond), hanging)
 }

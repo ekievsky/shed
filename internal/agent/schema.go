@@ -153,6 +153,12 @@ func unwrapEnvelope(raw []byte) (string, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return string(raw), nil
 	}
+	// Unwrap Antigravity stream-json final event: {"event":"result","result":{...}}.
+	if ev, _ := m["event"].(string); ev == "result" {
+		if nested, ok := m["result"].(map[string]any); ok {
+			m = nested
+		}
+	}
 	// Detect explicit error envelopes from Claude CLI (exits 0 with is_error: true).
 	if isErr, ok := m["is_error"].(bool); ok && isErr {
 		msg, _ := m["result"].(string)

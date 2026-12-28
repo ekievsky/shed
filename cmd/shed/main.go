@@ -68,6 +68,11 @@ Usage:
   shed --model <name>   Optional model override (defaults to agent's own default)
   shed --version        Print version
   shed --help           Show this help
+
+Privacy:
+  No data is ever sent to the tool creator (no backend, server, or telemetry).
+  Scanning is handled locally on your Mac, and only a compact summary of
+  directory sizes/paths is passed to your selected agent CLI under your own account.
 `
 }
 

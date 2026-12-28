@@ -22,8 +22,9 @@ var (
 	warnStyle    = lipgloss.NewStyle().Bold(true).Foreground(colorWarn)
 	dangerStyle  = lipgloss.NewStyle().Bold(true).Foreground(colorDanger)
 	activeRow    = lipgloss.NewStyle().Bold(true).Background(colorSurface).Foreground(lipgloss.Color("#FFFFFF"))
-	boxStyle     = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colorBorder).Padding(0, 1)
-	confirmStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colorWarn).Padding(1, 2)
+	boxStyle        = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colorBorder).Padding(0, 1)
+	privacyBoxStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colorSafe).Padding(1, 2)
+	confirmStyle    = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colorWarn).Padding(1, 2)
 	footerStyle  = lipgloss.NewStyle().Foreground(colorMuted)
 )
 

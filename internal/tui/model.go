@@ -606,8 +606,19 @@ func (m Model) View() string {
 func (m Model) viewPicker() string {
 	var b strings.Builder
 	b.WriteString(titleStyle.Render("shed"))
-	b.WriteString(mutedStyle.Render(" — macOS Disk Audit\n\n"))
-	b.WriteString("Select your AI agent for read-only verification (saved to ~/.config/shed/config.json):\n\n")
+	b.WriteString(mutedStyle.Render(" — macOS Disk Audit"))
+	b.WriteString("\n\n")
+
+	privacy := strings.Join([]string{
+		safeStyle.Render("PRIVACY & SAFETY"),
+		"",
+		"• " + lipgloss.NewStyle().Bold(true).Render("No data is ever sent to the tool creator") + " — shed has no backend, server, or telemetry.",
+		"• Everything is handled locally on your Mac.",
+		"• Only a compact summary of directory sizes/paths is passed to your selected agent CLI (claude, codex, or agy) under your own account.",
+		"• Nothing is ever deleted automatically — you review and confirm every action.",
+	}, "\n")
+	b.WriteString(privacyBoxStyle.Width(min(m.width-4, 88)).Render(privacy))
+	b.WriteString("\n\nSelect your AI agent for read-only verification (saved to ~/.config/shed/config.json):\n\n")
 	for i, a := range m.opts.Agents {
 		prefix := "  "
 		radio := "○"
@@ -640,7 +651,7 @@ func (m Model) viewScanning() string {
 	b.WriteString(titleStyle.Render("shed"))
 	b.WriteString(mutedStyle.Render(fmt.Sprintf(" · agent: %s\n\n", m.opts.Config.Agent)))
 	b.WriteString(fmt.Sprintf("%s %s\n", m.spinner.View(), m.stageText))
-	b.WriteString(mutedStyle.Render(fmt.Sprintf("\nElapsed: %s · Strictly read-only (nothing will be deleted).\n", elapsed)))
+	b.WriteString(mutedStyle.Render(fmt.Sprintf("\nElapsed: %s · 100%% local · zero telemetry · processed only by your selected agent CLI · strictly read-only.\n", elapsed)))
 	b.WriteString("\n" + footerStyle.Render("q quit"))
 	return b.String()
 }

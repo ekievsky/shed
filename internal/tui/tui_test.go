@@ -57,6 +57,14 @@ func TestPickerSavesAgentAndExitsInPickerOnlyMode(t *testing.T) {
 		},
 	})
 
+	// Verify prominent privacy & local-only disclaimer is shown in picker view.
+	pickerView := strings.Join(strings.Fields(strings.ReplaceAll(m.View(), "│", " ")), " ")
+	for _, want := range []string{"No data is ever sent to the tool creator", "handled locally", "selected agent CLI"} {
+		if !strings.Contains(pickerView, want) {
+			t.Errorf("picker view missing %q:\n%s", want, m.View())
+		}
+	}
+
 	// Move down to codex and press enter.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
 	updated, cmd := updated.(Model).Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -82,6 +90,12 @@ func TestReportSelectionConfirmAndDelete(t *testing.T) {
 			return types.DiskInfo{TotalBytes: 1000, UsedBytes: 500, AvailBytes: 500, CapacityPct: 50}, nil
 		},
 	})
+
+	// Verify scanning view includes concise local/privacy reminder.
+	scanView := m.View()
+	if !strings.Contains(scanView, "100% local") || !strings.Contains(scanView, "selected agent CLI") {
+		t.Errorf("scanning view missing privacy reminder:\n%s", scanView)
+	}
 
 	// Transition scanDone -> verifyDone -> stateReport.
 	u, _ := m.Update(scanDoneMsg{scan: &types.ScanReport{HomeDir: "/Users/alice", Disk: types.DiskInfo{TotalBytes: 1000, UsedBytes: 990, AvailBytes: 10, CapacityPct: 99}}})

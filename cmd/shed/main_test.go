@@ -1,6 +1,18 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestHelpTextContainsPrivacyDisclaimer(t *testing.T) {
+	h := helpText()
+	for _, want := range []string{"No data is ever sent to the tool creator", "handled locally", "selected agent CLI"} {
+		if !strings.Contains(h, want) {
+			t.Errorf("helpText() missing %q:\n%s", want, h)
+		}
+	}
+}
 
 func TestParseArgs(t *testing.T) {
 	tests := []struct {

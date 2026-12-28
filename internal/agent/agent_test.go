@@ -122,13 +122,31 @@ func TestParseAuditReportFormatsAndSanitization(t *testing.T) {
 	if _, err := ParseAuditReport([]byte("not json at all"), "/Users/alice"); err == nil {
 		t.Error("expected error on non-json output")
 	}
+
+	// Regression: Claude exits 0 with is_error: true when unauthenticated.
+	claudeErr := `{"type":"result","is_error":true,"result":"API Error: 401 · Please run /login"}`
+	if _, err := ParseAuditReport([]byte(claudeErr), "/Users/alice"); err == nil || !strings.Contains(err.Error(), "Please run /login") {
+		t.Errorf("expected actionable Claude login error, got: %v", err)
+	}
+
+	// Regression: Antigravity status != SUCCESS.
+	agyErr := `{"status":"ERROR","response":"quota exceeded"}`
+	if _, err := ParseAuditReport([]byte(agyErr), "/Users/alice"); err == nil || !strings.Contains(err.Error(), "quota exceeded") {
+		t.Errorf("expected actionable agy error, got: %v", err)
+	}
+
+	// Regression: Antigravity exits 0 with status SUCCESS, empty response, and denied_actions.
+	agyDenied := `{"status":"SUCCESS","response":"","denied_actions":[{"action":"command","display_name":"Bash"}]}`
+	if _, err := ParseAuditReport([]byte(agyDenied), "/Users/alice"); err == nil || !strings.Contains(err.Error(), "Bash") {
+		t.Errorf("expected actionable agy denied_actions error, got: %v", err)
+	}
 }
 
 func TestBuildArgsAllAdapters(t *testing.T) {
 	home := "/Users/alice"
 
 	cr, _ := NewRunner(config.AgentClaude, "sonnet")
-	bin, args, err := cr.(*CLIRunner).BuildArgs(home, "/tmp/s.json", "/tmp/o.json")
+	bin, args, err := cr.(*CLIRunner).BuildArgs(home, "/tmp/s.json", "/tmp/o.json", "hello")
 	if err != nil || bin != "claude" {
 		t.Fatalf("claude BuildArgs = (%q, %v, %v)", bin, args, err)
 	}
@@ -139,7 +157,7 @@ func TestBuildArgsAllAdapters(t *testing.T) {
 	}
 
 	xr, _ := NewRunner(config.AgentCodex, "")
-	bin, args, err = xr.(*CLIRunner).BuildArgs(home, "/tmp/s.json", "/tmp/o.json")
+	bin, args, err = xr.(*CLIRunner).BuildArgs(home, "/tmp/s.json", "/tmp/o.json", "hello")
 	if err != nil || bin != "codex" {
 		t.Fatalf("codex BuildArgs = (%q, %v, %v)", bin, args, err)
 	}
@@ -153,14 +171,20 @@ func TestBuildArgsAllAdapters(t *testing.T) {
 	}
 
 	ar, _ := NewRunner(config.AgentAgy, "gemini")
-	bin, args, err = ar.(*CLIRunner).BuildArgs(home, "/tmp/s.json", "/tmp/o.json")
+	bin, args, err = ar.(*CLIRunner).BuildArgs(home, "/tmp/s.json", "/tmp/o.json", "hello world")
 	if err != nil || bin != "agy" {
 		t.Fatalf("agy BuildArgs = (%q, %v, %v)", bin, args, err)
 	}
-	for _, want := range []string{"-p", "--mode", "plan", "--sandbox", "--json-schema", "/tmp/s.json", "--model", "gemini", "--add-dir", home} {
+	for _, want := range []string{"--mode", "plan", "--settings", "--json-schema", "/tmp/s.json", "--model", "gemini", "--add-dir", home, "-p=hello world"} {
 		if !slices.Contains(args, want) {
 			t.Errorf("agy args missing %q: %v", want, args)
 		}
+	}
+	if slices.Contains(args, "--sandbox") {
+		t.Errorf("did not expect --sandbox for agy (blocks ~/Desktop and ~/Library/Application Support): %v", args)
+	}
+	if slices.Contains(args, "--disable-slash-commands") {
+		t.Errorf("did not expect --disable-slash-commands (it disables --mode plan): %v", args)
 	}
 }
 

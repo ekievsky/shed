@@ -111,7 +111,10 @@ func ParseAuditReport(raw []byte, homeDir string) (*types.AuditReport, error) {
 	}
 
 	// Unwrap known CLI JSON envelopes (claude --output-format json, agy --output-format json).
-	candidate := unwrapEnvelope(trimmed)
+	candidate, envErr := unwrapEnvelope(trimmed)
+	if envErr != nil {
+		return nil, envErr
+	}
 	candidate = stripMarkdownFences(candidate)
 
 	// Extract outermost JSON object if surrounded by explanatory prose.
@@ -145,17 +148,38 @@ func ParseAuditReport(raw []byte, homeDir string) (*types.AuditReport, error) {
 	return &report, nil
 }
 
-func unwrapEnvelope(raw []byte) string {
+func unwrapEnvelope(raw []byte) (string, error) {
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil {
-		return string(raw)
+		return string(raw), nil
+	}
+	// Detect explicit error envelopes from Claude CLI (exits 0 with is_error: true).
+	if isErr, ok := m["is_error"].(bool); ok && isErr {
+		msg, _ := m["result"].(string)
+		msg = strings.TrimSpace(msg)
+		if msg == "" {
+			msg = "agent returned an error envelope"
+		}
+		return "", errors.New(msg)
+	}
+	// Detect non-SUCCESS status from Antigravity CLI (e.g. status: "ERROR" / "FAILED").
+	if st, ok := m["status"].(string); ok && st != "" && !strings.EqualFold(st, "SUCCESS") {
+		msg, _ := m["error"].(string)
+		if msg == "" {
+			msg, _ = m["response"].(string)
+		}
+		msg = strings.TrimSpace(msg)
+		if msg == "" {
+			return "", fmt.Errorf("agent exited with status %s", st)
+		}
+		return "", fmt.Errorf("agent status %s: %s", st, msg)
 	}
 	// If it already looks like an AuditReport directly, keep it as-is.
 	if _, hasItems := m["items"]; hasItems {
-		return string(raw)
+		return string(raw), nil
 	}
 	if _, hasHeadline := m["headline"]; hasHeadline {
-		return string(raw)
+		return string(raw), nil
 	}
 	// Claude / agy structured envelopes commonly store payload under "structured_output", "result", "response", or "content".
 	for _, key := range []string{"structured_output", "result", "response", "text", "output"} {
@@ -166,15 +190,34 @@ func unwrapEnvelope(raw []byte) string {
 		switch tv := v.(type) {
 		case string:
 			if strings.TrimSpace(tv) != "" {
-				return tv
+				return tv, nil
 			}
 		case map[string]any:
 			if b, err := json.Marshal(tv); err == nil {
-				return string(b)
+				return string(b), nil
 			}
 		}
 	}
-	return string(raw)
+	// Detect Antigravity headless permission denials when no structured output/response was produced.
+	if denied, ok := m["denied_actions"].([]any); ok && len(denied) > 0 {
+		var names []string
+		for _, item := range denied {
+			if dm, ok := item.(map[string]any); ok {
+				if dn, ok := dm["display_name"].(string); ok && dn != "" {
+					names = append(names, dn)
+					continue
+				}
+				if act, ok := dm["action"].(string); ok && act != "" {
+					names = append(names, act)
+				}
+			}
+		}
+		if len(names) > 0 {
+			return "", fmt.Errorf("agent denied required permission(s): %s", strings.Join(names, ", "))
+		}
+		return "", errors.New("agent denied required tool permissions in headless mode")
+	}
+	return string(raw), nil
 }
 
 func stripMarkdownFences(s string) string {

@@ -26,6 +26,10 @@ type inodeKey struct {
 // AllocatedSize returns the allocated disk bytes for a single file or directory tree.
 // It stays on the starting filesystem device, skips symlinks, and deduplicates hardlinks.
 func AllocatedSize(ctx context.Context, root string) (int64, error) {
+	return allocatedSize(ctx, root, nil)
+}
+
+func allocatedSize(ctx context.Context, root string, lookupCached func(string) (int64, bool)) (int64, error) {
 	info, err := os.Lstat(root)
 	if err != nil {
 		return 0, err
@@ -52,6 +56,13 @@ func AllocatedSize(ctx context.Context, root string) (int64, error) {
 		}
 		dir := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
+
+		if dir != root && lookupCached != nil {
+			if cached, ok := lookupCached(dir); ok {
+				total += cached
+				continue
+			}
+		}
 
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -93,40 +104,66 @@ func AllocatedSize(ctx context.Context, root string) (int64, error) {
 }
 
 // SizeCache caches AllocatedSize results so large subtrees are not walked twice.
+// Concurrent requests for the same path share a single in-flight walk.
 type SizeCache struct {
-	mu    sync.RWMutex
-	sizes map[string]int64
+	mu       sync.Mutex
+	sizes    map[string]int64
+	inflight map[string]chan struct{}
 }
 
 // NewSizeCache creates an empty SizeCache.
 func NewSizeCache() *SizeCache {
-	return &SizeCache{sizes: make(map[string]int64)}
+	return &SizeCache{
+		sizes:    make(map[string]int64),
+		inflight: make(map[string]chan struct{}),
+	}
 }
 
 // Get returns a cached size for path, computing it if absent.
 func (c *SizeCache) Get(ctx context.Context, path string) (int64, error) {
 	clean := filepath.Clean(path)
-	c.mu.RLock()
-	if sz, ok := c.sizes[clean]; ok {
-		c.mu.RUnlock()
-		return sz, nil
-	}
-	c.mu.RUnlock()
+	for {
+		c.mu.Lock()
+		if sz, ok := c.sizes[clean]; ok {
+			c.mu.Unlock()
+			return sz, nil
+		}
+		if ch, busy := c.inflight[clean]; busy {
+			c.mu.Unlock()
+			select {
+			case <-ch:
+				continue
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			}
+		}
+		ch := make(chan struct{})
+		c.inflight[clean] = ch
+		c.mu.Unlock()
 
-	sz, err := AllocatedSize(ctx, clean)
-	if err != nil {
-		return 0, err
+		sz, err := allocatedSize(ctx, clean, func(sub string) (int64, bool) {
+			c.mu.Lock()
+			v, ok := c.sizes[filepath.Clean(sub)]
+			c.mu.Unlock()
+			return v, ok
+		})
+
+		c.mu.Lock()
+		delete(c.inflight, clean)
+		if err == nil {
+			c.sizes[clean] = sz
+		}
+		close(ch)
+		c.mu.Unlock()
+		return sz, err
 	}
-	c.mu.Lock()
-	c.sizes[clean] = sz
-	c.mu.Unlock()
-	return sz, nil
 }
 
 // Set stores a precomputed size in the cache.
 func (c *SizeCache) Set(path string, size int64) {
+	clean := filepath.Clean(path)
 	c.mu.Lock()
-	c.sizes[filepath.Clean(path)] = size
+	c.sizes[clean] = size
 	c.mu.Unlock()
 }
 
@@ -151,6 +188,10 @@ func ListChildSizes(ctx context.Context, cache *SizeCache, parent string, minByt
 
 	for i, ent := range entries {
 		if ent.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		// Skip cloud-backed directories (iCloud Drive / FileProvider mounts) that stall ReadDir/lstat.
+		if isCloudBackedDir(parent, ent.Name()) {
 			continue
 		}
 		full := filepath.Join(parent, ent.Name())
@@ -205,4 +246,11 @@ func ListChildSizes(ctx context.Context, cache *SizeCache, parent string, minByt
 		return out[i].SizeBytes > out[j].SizeBytes
 	})
 	return out, sum, nil
+}
+
+func isCloudBackedDir(parent, name string) bool {
+	if filepath.Base(parent) != "Library" {
+		return false
+	}
+	return name == "Mobile Documents" || name == "CloudStorage"
 }

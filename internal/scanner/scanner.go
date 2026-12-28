@@ -127,22 +127,72 @@ func Scan(ctx context.Context, homeDir string, progress ProgressFunc) (*types.Sc
 	type dirScan struct {
 		path   string
 		target *[]types.DirEntry
-		parent string
-	}
-	var parentSums = make(map[string]int64)
-	var parentTotals = make(map[string]int64)
-
-	scans := []dirScan{
-		{path: filepath.Join(homeDir, "Library", "Application Support"), target: &report.AppSupportDirs, parent: "Library/Application Support"},
-		{path: filepath.Join(homeDir, "Library", "Caches"), target: &report.CacheDirs, parent: "Library/Caches"},
-		{path: filepath.Join(homeDir, "Library", "Containers"), target: &report.ContainerDirs, parent: "Library/Containers"},
-		{path: filepath.Join(homeDir, "Library"), target: &report.LibraryDirs, parent: "Library"},
-		{path: "/Applications", target: &report.ApplicationDirs, parent: "/Applications"},
-		{path: homeDir, target: &report.TopDirs, parent: "~"},
 	}
 
-	// Run leaf Library subdirs first so Library caches them, then Library, then ~.
-	for _, s := range scans {
+	// Scan leaf Library subdirectories and Desktop/Downloads/Applications concurrently first,
+	// caching each parent's total directly from its direct-children sum (avoiding double walks).
+	leafScans := []dirScan{
+		{path: filepath.Join(homeDir, "Library", "Application Support"), target: &report.AppSupportDirs},
+		{path: filepath.Join(homeDir, "Library", "Caches"), target: &report.CacheDirs},
+		{path: filepath.Join(homeDir, "Library", "Containers"), target: &report.ContainerDirs},
+		{path: "/Applications", target: &report.ApplicationDirs},
+	}
+	var pwg sync.WaitGroup
+	for _, s := range leafScans {
+		pwg.Add(1)
+		go func(sc dirScan) {
+			defer pwg.Done()
+			if ctx.Err() != nil {
+				return
+			}
+			entries, sum, err := ListChildSizes(ctx, cache, sc.path, 100*1024*1024, 6)
+			if err != nil {
+				addErr(fmt.Sprintf("list %s: %v", sc.path, err))
+				return
+			}
+			mu.Lock()
+			*sc.target = entries
+			mu.Unlock()
+			cache.Set(sc.path, sum)
+		}(s)
+	}
+	// Also inspect Desktop & Downloads direct children to spot loose huge files like bellum.zip.
+	dupPaths := make(map[string]bool)
+	for _, a := range report.Anomalies {
+		dupPaths[a.Path] = true
+	}
+	for _, sub := range []string{filepath.Join(homeDir, "Desktop"), filepath.Join(homeDir, "Downloads")} {
+		pwg.Add(1)
+		go func(dir string) {
+			defer pwg.Done()
+			if ctx.Err() != nil {
+				return
+			}
+			entries, sum, err := ListChildSizes(ctx, cache, dir, 250*1024*1024, 6)
+			if err != nil {
+				return
+			}
+			cache.Set(dir, sum)
+			for _, e := range entries {
+				if !e.IsDir && e.SizeBytes >= anomalyMinBytes && !dupPaths[e.Path] {
+					addAnomalies(types.Anomaly{
+						Kind:      "large_file",
+						Path:      e.Path,
+						SizeBytes: e.SizeBytes,
+						Details:   "Large standalone file in " + filepath.Base(dir),
+					})
+				}
+			}
+		}(sub)
+	}
+	pwg.Wait()
+
+	// Now Library and ~ reuse all cached leaf sizes cleanly without double-walking.
+	parentScans := []dirScan{
+		{path: filepath.Join(homeDir, "Library"), target: &report.LibraryDirs},
+		{path: homeDir, target: &report.TopDirs},
+	}
+	for _, s := range parentScans {
 		if ctx.Err() != nil {
 			break
 		}
@@ -152,35 +202,7 @@ func Scan(ctx context.Context, homeDir string, progress ProgressFunc) (*types.Sc
 			continue
 		}
 		*s.target = entries
-		parentSums[s.path] = sum
-		if tot, tErr := cache.Get(ctx, s.path); tErr == nil {
-			parentTotals[s.path] = tot
-		}
-	}
-
-	// Also record Desktop & Downloads direct child sums to spot loose huge files like bellum.zip.
-	for _, sub := range []string{filepath.Join(homeDir, "Desktop"), filepath.Join(homeDir, "Downloads")} {
-		if ctx.Err() != nil {
-			break
-		}
-		entries, sum, err := ListChildSizes(ctx, cache, sub, 250*1024*1024, 6)
-		if err != nil {
-			continue
-		}
-		parentSums[sub] = sum
-		if tot, tErr := cache.Get(ctx, sub); tErr == nil {
-			parentTotals[sub] = tot
-		}
-		for _, e := range entries {
-			if !e.IsDir && e.SizeBytes >= anomalyMinBytes {
-				addAnomalies(types.Anomaly{
-					Kind:      "large_file",
-					Path:      e.Path,
-					SizeBytes: e.SizeBytes,
-					Details:   "Large standalone file in " + filepath.Base(sub),
-				})
-			}
-		}
+		cache.Set(s.path, sum)
 	}
 
 	// Build unmatched dir & mismatch anomalies.
@@ -189,7 +211,6 @@ func Scan(ctx context.Context, homeDir string, progress ProgressFunc) (*types.Sc
 	candidateDirs = append(candidateDirs, report.CacheDirs...)
 	candidateDirs = append(candidateDirs, report.ContainerDirs...)
 	candidateDirs = append(candidateDirs, report.TopDirs...)
-	candidateDirs = append(candidateDirs, report.ApplicationDirs...)
 
 	seenAnomaly := make(map[string]bool)
 	for _, a := range report.Anomalies {
@@ -202,13 +223,20 @@ func Scan(ctx context.Context, homeDir string, progress ProgressFunc) (*types.Sc
 		if isPathCoveredByHotspot(d.Path, matchedPaths) {
 			continue
 		}
-		// Skip well-known container roots whose children are already enumerated.
+		// Skip well-known container/user roots whose children or purpose are already known.
 		switch filepath.Clean(d.Path) {
 		case filepath.Clean(filepath.Join(homeDir, "Library")),
 			filepath.Clean(filepath.Join(homeDir, "Library", "Application Support")),
 			filepath.Clean(filepath.Join(homeDir, "Library", "Caches")),
 			filepath.Clean(filepath.Join(homeDir, "Library", "Containers")),
-			filepath.Clean(filepath.Join(homeDir, "Library", "Developer")):
+			filepath.Clean(filepath.Join(homeDir, "Library", "Developer")),
+			filepath.Clean(filepath.Join(homeDir, "Desktop")),
+			filepath.Clean(filepath.Join(homeDir, "Documents")),
+			filepath.Clean(filepath.Join(homeDir, "Downloads")),
+			filepath.Clean(filepath.Join(homeDir, "Pictures")),
+			filepath.Clean(filepath.Join(homeDir, "Movies")),
+			filepath.Clean(filepath.Join(homeDir, "Music")),
+			filepath.Clean(filepath.Join(homeDir, "Applications")):
 			continue
 		}
 		if seenAnomaly[d.Path] {
@@ -221,18 +249,6 @@ func Scan(ctx context.Context, homeDir string, progress ProgressFunc) (*types.Sc
 			SizeBytes: d.SizeBytes,
 			Details:   "Large directory not matched by a built-in hotspot rule; inspect contents.",
 		})
-	}
-
-	for parent, tot := range parentTotals {
-		sum := parentSums[parent]
-		if tot-sum >= anomalyMinBytes {
-			addAnomalies(types.Anomaly{
-				Kind:      "size_mismatch",
-				Path:      parent,
-				SizeBytes: tot - sum,
-				Details:   fmt.Sprintf("Parent total (%s) exceeds scanned children sum (%s) by %s — check hidden dirs or loose files.", humanBytesShort(tot), humanBytesShort(sum), humanBytesShort(tot-sum)),
-			})
-		}
 	}
 
 	sort.Slice(report.Hotspots, func(i, j int) bool {

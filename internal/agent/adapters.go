@@ -14,7 +14,7 @@ import (
 	"shed/internal/types"
 )
 
-const defaultAgentTimeout = 4 * time.Minute
+const defaultAgentTimeout = 5 * time.Minute
 
 // Runner invokes the user's selected headless AI agent CLI in read-only mode.
 type Runner interface {
@@ -46,7 +46,9 @@ func NewRunner(agentID, model string) (Runner, error) {
 func (r *CLIRunner) AgentID() string { return r.Agent }
 
 // BuildArgs returns the binary name and read-only headless argv for the configured agent.
-func (r *CLIRunner) BuildArgs(homeDir, schemaFile, outFile string) (string, []string, error) {
+// For agy, prompt is attached via -p=<prompt> because agy's -p flag takes a string value.
+// For claude and codex, prompt is passed on stdin.
+func (r *CLIRunner) BuildArgs(homeDir, schemaFile, outFile, prompt string) (string, []string, error) {
 	switch r.Agent {
 	case config.AgentClaude:
 		args := []string{
@@ -79,19 +81,19 @@ func (r *CLIRunner) BuildArgs(homeDir, schemaFile, outFile string) (string, []st
 		return "codex", args, nil
 
 	case config.AgentAgy:
+		const agyReadOnlySettings = `{"permissions":{"allow":["command(du)","command(ls)","command(find)","command(stat)","command(head)","command(sort)","command(wc)","command(df)","command(regex:^(du|ls|find|stat|head|sort|wc|df)\\b[^;&]*$)"],"deny":["command(rm)","command(mv)","command(rmdir)","command(unlink)","command(truncate)","command(dd)"]}}`
 		args := []string{
-			"-p",
 			"--mode", "plan",
-			"--sandbox",
-			"--disable-slash-commands",
+			"--settings", agyReadOnlySettings,
 			"--output-format", "json",
 			"--json-schema", schemaFile,
 			"--add-dir", homeDir,
-			"--print-timeout", "180s",
+			"--print-timeout", "240s",
 		}
 		if r.Model != "" {
 			args = append(args, "--model", r.Model)
 		}
+		args = append(args, "-p="+prompt)
 		return "agy", args, nil
 
 	default:
@@ -146,13 +148,15 @@ func (r *CLIRunner) Verify(ctx context.Context, scan *types.ScanReport) (*types.
 	_ = outFile.Close()
 	defer os.Remove(outPath)
 
-	bin, args, err := r.BuildArgs(homeDir, schemaPath, outPath)
+	bin, args, err := r.BuildArgs(homeDir, schemaPath, outPath, prompt)
 	if err != nil {
 		return nil, err
 	}
 
 	cmd := exec.CommandContext(runCtx, bin, args...)
-	cmd.Stdin = strings.NewReader(prompt)
+	if r.Agent != config.AgentAgy {
+		cmd.Stdin = strings.NewReader(prompt)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

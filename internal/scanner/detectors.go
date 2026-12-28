@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"shed/internal/types"
 )
@@ -471,6 +472,27 @@ func FindProjectArtifacts(ctx context.Context, roots []string, maxDepth int, cac
 		walk(r, 0)
 	}
 
+	// Measure all matched project artifact dirs in parallel with bounded concurrency.
+	hitSizes := make([]int64, len(hits))
+	hitErrs := make([]error, len(hits))
+	sem := make(chan struct{}, 6)
+	var wg sync.WaitGroup
+	for i, h := range hits {
+		wg.Add(1)
+		go func(idx int, p string) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				hitErrs[idx] = ctx.Err()
+				return
+			}
+			hitSizes[idx], hitErrs[idx] = cache.Get(ctx, p)
+		}(i, h.path)
+	}
+	wg.Wait()
+
 	// Group by (kind, tier) so the report stays crisp when there are 15+ .build or node_modules dirs.
 	type group struct {
 		kind  string
@@ -479,8 +501,8 @@ func FindProjectArtifacts(ctx context.Context, roots []string, maxDepth int, cac
 		bytes int64
 	}
 	groups := make(map[string]*group)
-	for _, h := range hits {
-		sz, err := cache.Get(ctx, h.path)
+	for i, h := range hits {
+		sz, err := hitSizes[i], hitErrs[i]
 		if err != nil || sz < 25*1024*1024 {
 			continue
 		}

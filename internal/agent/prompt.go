@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	maxDirsPerSection = 15
-	maxAnomalies      = 20
+	maxDirsPerSection = 12
+	maxAnomalies      = 6
 	maxHotspots       = 30
 )
 
@@ -25,11 +25,15 @@ func BuildPrompt(scan *types.ScanReport) (string, error) {
 	var b strings.Builder
 	b.WriteString(`You are the read-only verification agent for "shed", a macOS disk-audit CLI.
 
-IRON RULE: NEVER delete, move, rename, truncate, or modify any file. Only read-only inspection (du -h -d 1, ls -lhS, find, stat, head).
+IRON RULE: NEVER delete, move, rename, truncate, or modify any file. Only read-only inspection (du -h -d 1, ls -lhS, stat, head).
 
 YOUR TASK:
-1. Review the compact local ScanReport JSON below. The local scanner already measured known dev hotspots and flagged anomalies.
-2. Double-check ONLY the flagged anomalies (and any large unexplained directories) with a few fast read-only commands if needed. Do NOT re-scan the entire home directory from scratch.
+1. Review the compact local ScanReport JSON below. The local scanner already measured known dev hotspots and flagged the top anomalies.
+2. Double-check ONLY genuinely unexplained anomalies with AT MOST 4 fast single read-only commands total (` + "`du -h -d 1 <path>`" + ` or ` + "`ls -lhS <path>`" + `, no shell chains).
+   - Do NOT inspect obvious apps/games/internals (Steam, Cursor, Safari, Chrome, Discord, Slack, Notes, Battle.net, Whisky, CrossOver, Blitz) — classify them directly as Tier 3 ` + "`manual_hint`" + `.
+   - Do NOT scan ` + "`~/Library/Mobile Documents`" + ` or ` + "`~/Library/CloudStorage`" + ` (iCloud/FileProvider mounts stall).
+   - Do NOT re-scan the whole home directory or any already-sized hotspot.
+   - If any inspection command is denied or unavailable, immediately finish and return the complete AuditReport JSON from the provided ScanReport.
 3. Produce a verified, deduplicated, tiered AuditReport JSON conforming strictly to the required schema:
    - Tier 1: safe, regenerable (caches, build artifacts, unavailable simulators, old iOS DeviceSupport, VS Code orphans, ShipIt/updater caches, Docker prune).
    - Tier 2: regenerable with re-download cost (old simulator runtimes, Android SDK images/AVDs, package caches, node_modules/Pods/venv, local LLM models).

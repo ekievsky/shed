@@ -38,9 +38,9 @@ changelog:
 # brews:
 #   - name: shed
 #     repository:
-#       owner: YOUR_GITHUB_USER
+#       owner: ekievsky
 #       name: homebrew-tap
-#     homepage: https://github.com/YOUR_GITHUB_USER/shed
+#     homepage: https://github.com/ekievsky/shed
 #     description: macOS hybrid disk-audit CLI with read-only AI agent verification
 #     license: MIT
 #     test: |

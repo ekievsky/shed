@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 const (

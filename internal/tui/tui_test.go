@@ -7,8 +7,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"shed/internal/config"
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/config"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 func testReport() *types.AuditReport {

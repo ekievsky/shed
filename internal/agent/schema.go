@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"shed/internal/safety"
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/safety"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 // AuditReportJSONSchema strictly defines the structured JSON output expected from agents.

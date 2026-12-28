@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"shed/internal/config"
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/config"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 const (

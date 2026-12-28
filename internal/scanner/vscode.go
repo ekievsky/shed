@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 type vscodeExtEntry struct {

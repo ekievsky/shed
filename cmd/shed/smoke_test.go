@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"shed/internal/agent"
-	"shed/internal/scanner"
-	"shed/internal/tui"
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/agent"
+	"github.com/ekievsky/shed/internal/scanner"
+	"github.com/ekievsky/shed/internal/tui"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 func TestSmokeRealScan(t *testing.T) {

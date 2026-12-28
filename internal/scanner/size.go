@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 const (

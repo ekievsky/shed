@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 // ProgressFunc receives short stage updates while scanning.

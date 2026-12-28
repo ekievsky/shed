@@ -12,11 +12,11 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"shed/internal/agent"
-	"shed/internal/config"
-	"shed/internal/safety"
-	"shed/internal/scanner"
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/agent"
+	"github.com/ekievsky/shed/internal/config"
+	"github.com/ekievsky/shed/internal/safety"
+	"github.com/ekievsky/shed/internal/scanner"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 type viewState int

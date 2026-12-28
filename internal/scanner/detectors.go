@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 var deviceSupportVerRe = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)*)`)

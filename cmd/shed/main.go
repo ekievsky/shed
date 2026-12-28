@@ -7,8 +7,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"shed/internal/config"
-	"shed/internal/tui"
+	"github.com/ekievsky/shed/internal/config"
+	"github.com/ekievsky/shed/internal/tui"
 )
 
 var version = "dev"

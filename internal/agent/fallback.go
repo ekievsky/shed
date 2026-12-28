@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"shed/internal/safety"
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/safety"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 // BuildFallbackReport converts a local ScanReport into a valid AuditReport when the user

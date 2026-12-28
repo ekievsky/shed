@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 func TestCheckPathAllowedDenylist(t *testing.T) {

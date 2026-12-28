@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"shed/internal/types"
+	"github.com/ekievsky/shed/internal/types"
 )
 
 // ReadDiskInfo reads real APFS data-volume usage via df -k /System/Volumes/Data (fallback df -k /).

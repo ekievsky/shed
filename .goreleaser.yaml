@@ -35,14 +35,24 @@ changelog:
       - "^docs:"
       - "^test:"
 
-# Uncomment and configure once your Homebrew tap repo is ready:
-# brews:
-#   - name: shed
-#     repository:
-#       owner: ekievsky
-#       name: homebrew-tap
-#     homepage: https://github.com/ekievsky/shed
-#     description: macOS hybrid disk-audit CLI with read-only AI agent verification
-#     license: MIT
-#     test: |
-#       system "#{bin}/shed", "--version"
+homebrew_casks:
+  - name: shed
+    repository:
+      owner: ekievsky
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    commit_author:
+      name: Evgenii Kievsky
+      email: evgenii.kievsky@gmail.com
+    directory: Casks
+    homepage: https://github.com/ekievsky/shed
+    description: Hybrid macOS disk-audit CLI with read-only AI agent verification and interactive TUI
+    binaries:
+      - shed
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/shed"], must_succeed: false
+          end

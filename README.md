@@ -34,7 +34,12 @@
 
 ## Install
 
-Requires **macOS** and at least one installed agent CLI (`claude`, `codex`, or `agy`). No Go runtime is required to run prebuilt binaries.
+Requires **macOS** and at least one installed agent CLI (`claude`, `codex`, or `agy`). No Go runtime is required for Homebrew or prebuilt binaries.
+
+### Homebrew
+```zsh
+brew install ekievsky/tap/shed
+```
 
 ### Prebuilt Binary (GitHub Releases)
 Copy and paste into your terminal to install the latest release (auto-detects Apple Silicon `arm64` or Intel `amd64`):
